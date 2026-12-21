@@ -4,7 +4,7 @@
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101722;color:#edf3fa;font:14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}#app{height:100dvh;display:flex;flex-direction:column}.top{height:48px;flex:none;padding:7px 12px;background:#172333;display:flex;align-items:center;justify-content:space-between}.brand{font-weight:850;letter-spacing:1px}.stats{display:flex;gap:12px;color:#c1cedc;font-size:12px}.stage{position:relative;flex:1;min-height:0;overflow:hidden}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}.panel{position:absolute;left:8px;top:8px;width:min(230px,58vw);background:#172333ed;border:1px solid #40536a;border-radius:11px;padding:9px;box-shadow:0 5px 20px #0005;pointer-events:auto}.panel h3{margin:0 0 5px;font-size:14px}.panel p{margin:4px 0;color:#c0ccda;font-size:11px;line-height:1.35}.panel select{width:100%;margin-top:7px;background:#26394d;color:white;border:1px solid #52677e;border-radius:7px;padding:7px;font-size:12px}.hint{position:absolute;right:8px;top:8px;max-width:37vw;background:#172333df;padding:7px 9px;border-radius:8px;color:#cbd6e1;font-size:10px;pointer-events:none}.bottom{height:54px;flex:none;display:flex;gap:7px;align-items:center;padding:7px;background:#172333;overflow-x:auto}.bottom button{flex:1;min-width:65px;white-space:nowrap;border:1px solid #455b73;border-radius:8px;background:#26394d;color:white;padding:10px 8px;font-size:12px;font-weight:700;touch-action:manipulation}.bottom button:active{background:#3a5877}.loading{position:absolute;inset:0;display:grid;place-items:center;background:#101722;color:#dce7f2;z-index:5;text-align:center;padding:20px}
 </style></head><body><div id="app">
 <header class="top"><div class="brand">MICROFRONT</div><div class="stats"><span id="date">День 1</span><span id="funds">Казна: 100</span></div></header>
-<main class="stage"><canvas id="map"></canvas><section class="panel"><h3 id="country">Выберите страну</h3><p id="details">Коснитесь страны на карте или выберите её из списка.</p><p id="territory">Стран на карте: загрузка…</p><select id="countryList" aria-label="Выбрать страну"><option>Загрузка стран…</option></select></section><div class="hint">1 палец — перемещение · 2 пальца — масштаб · Нажмите на страну</div><div class="loading" id="loading">Загружаем политическую карту мира…</div></main>
+<main class="stage"><canvas id="map"></canvas><section class="panel"><h3 id="country">Выберите страну</h3><p id="details">Коснитесь страны на карте или выберите её из списка.</p><p id="territory">Страны мира загружаются…</p><select id="countryList" aria-label="Выбрать страну"><option>Загрузка стран…</option></select></section><div class="hint">Тяните одним пальцем — двигать карту · Двумя — масштаб · Касание — выбрать страну</div><div class="loading" id="loading">Загружаем политическую карту мира…</div></main>
 <footer class="bottom"><button id="next">Следующий день</button><button id="zoomIn">＋ Приблизить</button><button id="zoomOut">－ Отдалить</button><button id="reset">Вся карта</button></footer></div>
 <script>
 (()=>{'use strict';
@@ -27,23 +27,58 @@ function choose(f){if(!f)return;selected=f;document.getElementById('country').te
 function hit(x,y){ctx.save();ctx.setTransform(1,0,0,1,0,0);for(let i=features.length-1;i>=0;i--){const f=features[i];if(ctx.isPointInPath(makePath(f),x,y,'evenodd')){ctx.restore();return f}}ctx.restore();return null}
 function midpoint(){const a=[...pointers.values()];return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}}
 function distance(){const a=[...pointers.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}
-function zoomAt(next,x,y){const old=scale;next=clamp(next,.8,10);const w=stage.clientWidth,h=stage.clientHeight;const wx=(x-w/2-ox)/old+w/2,wy=(y-h/2-oy)/old+h/2;scale=next;ox=x-(wx-w/2)*scale-w/2;oy=y-(wy-h/2)*scale-h/2;draw()}
-// Touch controls tuned for iPhone Safari: one finger pans, two fingers pinch-zoom.
-function touchPoint(t){const r=canvas.getBoundingClientRect();return{x:t.clientX-r.left,y:t.clientY-r.top}}
-canvas.addEventListener('touchstart',e=>{e.preventDefault();const pts=[...e.touches].map(t=>touchPoint(t));if(pts.length===1){touchState={mode:'pan',start:pts[0],ox,oy,moved:false}}else if(pts.length>=2){touchState={mode:'pinch',distance:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),scale,mid:{x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2},moved:true}}},{passive:false});
-canvas.addEventListener('touchmove',e=>{e.preventDefault();const pts=[...e.touches].map(t=>touchPoint(t));if(pts.length===1&&touchState?.mode==='pan'){const p=pts[0],dx=p.x-touchState.start.x,dy=p.y-touchState.start.y;if(Math.abs(dx)+Math.abs(dy)>3)touchState.moved=true;ox=touchState.ox+dx;oy=touchState.oy+dy;draw()}else if(pts.length>=2&&touchState?.mode==='pinch'){const d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y),m={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};zoomAt(touchState.scale*d/touchState.distance,m.x,m.y)}},{passive:false});
-canvas.addEventListener('touchend',e=>{e.preventDefault();if(touchState?.mode==='pan'&&!touchState.moved&&e.changedTouches.length){const p=touchPoint(e.changedTouches[0]),f=hit(p.x,p.y);if(f)choose(f)}if(e.touches.length===1){const p=touchPoint(e.touches[0]);touchState={mode:'pan',start:p,ox,oy,moved:true}}else touchState=null},{passive:false});
-canvas.addEventListener('touchcancel',()=>{touchState=null},{passive:false});
-// Mouse/trackpad controls.
-canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;e.preventDefault();canvas.setPointerCapture(e.pointerId);const r=canvas.getBoundingClientRect();pointers.set(e.pointerId,{x:e.clientX-r.left,y:e.clientY-r.top});gesture={type:'pan',startX:e.clientX-r.left,startY:e.clientY-r.top,ox,oy,moved:false}});
-canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!pointers.has(e.pointerId))return;const r=canvas.getBoundingClientRect(),p={x:e.clientX-r.left,y:e.clientY-r.top};pointers.set(e.pointerId,p);const dx=p.x-gesture.startX,dy=p.y-gesture.startY;if(Math.abs(dx)+Math.abs(dy)>3)gesture.moved=true;ox=gesture.ox+dx;oy=gesture.oy+dy;draw()});
-canvas.addEventListener('pointerup',e=>{if(e.pointerType==='touch')return;const p=pointers.get(e.pointerId);if(p&&gesture&&!gesture.moved){const f=hit(p.x,p.y);if(f)choose(f)}pointers.delete(e.pointerId);gesture=null});
-canvas.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'){pointers.delete(e.pointerId);gesture=null}});
+function zoomAt(next,x,y){const old=scale;next=clamp(next,.8,12);const w=stage.clientWidth,h=stage.clientHeight;const wx=(x-w/2-ox)/old+w/2,wy=(y-h/2-oy)/old+h/2;scale=next;ox=x-(wx-w/2)*scale;oy=y-(wy-h/2)*scale;draw()}
+// Unified Pointer Events: reliable one-finger drag and two-finger pinch on iPhone/iPad,
+ // plus mouse drag on desktop. A tap selects a country; a drag never selects one.
+canvas.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  const r=canvas.getBoundingClientRect();
+  pointers.set(e.pointerId,{x:e.clientX-r.left,y:e.clientY-r.top});
+  if(pointers.size===1){
+    const p=pointers.get(e.pointerId);
+    gesture={type:'pan',id:e.pointerId,startX:p.x,startY:p.y,ox,oy,moved:false};
+  }else if(pointers.size===2){
+    const a=[...pointers.values()];
+    gesture={type:'pinch',distance:Math.max(1,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)),scale,mid:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2},moved:true};
+  }
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  const r=canvas.getBoundingClientRect(),p={x:e.clientX-r.left,y:e.clientY-r.top};
+  pointers.set(e.pointerId,p);
+  if(pointers.size===1&&gesture?.type==='pan'){
+    const dx=p.x-gesture.startX,dy=p.y-gesture.startY;
+    if(Math.abs(dx)+Math.abs(dy)>4)gesture.moved=true;
+    ox=gesture.ox+dx;oy=gesture.oy+dy;draw();
+  }else if(pointers.size>=2&&gesture?.type==='pinch'){
+    const a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+    const m={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2};
+    zoomAt(gesture.scale*d/gesture.distance,m.x,m.y);
+  }
+});
+function finishPointer(e){
+  const p=pointers.get(e.pointerId);
+  if(p&&pointers.size===1&&gesture?.type==='pan'&&!gesture.moved){
+    const f=hit(p.x,p.y);if(f)choose(f);
+  }
+  pointers.delete(e.pointerId);
+  if(pointers.size===1){
+    const remaining=[...pointers.values()][0];
+    gesture={type:'pan',startX:remaining.x,startY:remaining.y,ox,oy,moved:true};
+  }else if(pointers.size===0)gesture=null;
+  else{
+    const a=[...pointers.values()];
+    gesture={type:'pinch',distance:Math.max(1,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)),scale,mid:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2},moved:true};
+  }
+}
+canvas.addEventListener('pointerup',finishPointer);
+canvas.addEventListener('pointercancel',finishPointer);
 canvas.addEventListener('wheel',e=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoomAt(scale*(e.deltaY<0?1.15:.87),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 document.getElementById('zoomIn').onclick=()=>zoomAt(scale*1.35,stage.clientWidth/2,stage.clientHeight/2);document.getElementById('zoomOut').onclick=()=>zoomAt(scale/1.35,stage.clientWidth/2,stage.clientHeight/2);document.getElementById('reset').onclick=()=>{scale=1;ox=oy=0;draw()};
 document.getElementById('next').onclick=()=>{day++;funds+=10;document.getElementById('date').textContent='День '+day;document.getElementById('funds').textContent='Казна: '+funds};
 list.addEventListener('change',()=>{const f=features[Number(list.value)];if(f){choose(f);const pt=labelPoint(f);scale=Math.max(scale,2.1);const [x,y]=screen(pt[0],pt[1]);ox+=stage.clientWidth/2-x;oy+=stage.clientHeight/2-y;draw()}});
-async function init(){try{const res=await fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson');if(!res.ok)throw Error('HTTP '+res.status);const data=await res.json();features=(data.features||[]).filter(f=>f.geometry);labels=features.map(f=>({name:countryName(f),point:labelPoint(f)}));list.innerHTML='<option value="">— Выбрать страну —</option>'+features.map((f,i)=>'<option value="'+i+'">'+countryName(f)+'</option>').join('');document.getElementById('territory').textContent='Стран на карте: '+features.length;loading.remove();size()}catch(err){loading.textContent='Не удалось загрузить карту мира. Проверьте интернет и обновите страницу.';console.error(err)}}
+async function init(){try{const res=await fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson');if(!res.ok)throw Error('HTTP '+res.status);const data=await res.json();features=(data.features||[]).filter(f=>f.geometry);labels=features.map(f=>({name:countryName(f),point:labelPoint(f)}));list.innerHTML='<option value="">— Выбрать страну —</option>'+features.map((f,i)=>'<option value="'+i+'">'+countryName(f)+'</option>').join('');document.getElementById('territory').textContent='Стран на карте: '+features.length;loading.remove();size()}catch(err){loading.textContent='Не удалось загрузить карту мира. Проверьте интернет и обновите страницу.';console.error(err)}}
 window.addEventListener('resize',size);init();
 })();
 </script></body></html>
