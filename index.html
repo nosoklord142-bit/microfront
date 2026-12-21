@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MICROFRONT — World Strategy</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101722;color:#edf3fa;font:14px system-ui,-apple-system,sans-serif}
+#app{height:100%;display:flex;flex-direction:column}.top{padding:10px 14px;background:#172333;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:2}.brand{font-weight:800;letter-spacing:1px}.stats{display:flex;gap:12px;color:#b9c8d8;font-size:12px}.stage{position:relative;flex:1;min-height:0}canvas{width:100%;height:100%;display:block;touch-action:none}.panel{position:absolute;left:10px;top:10px;background:#172333eF;border:1px solid #35485d;border-radius:12px;padding:10px;max-width:210px;box-shadow:0 6px 24px #0005}.panel h3{margin:0 0 7px;font-size:13px}.panel p{margin:4px 0;color:#b9c8d8;font-size:12px}.bottom{display:flex;gap:8px;padding:9px;background:#172333;overflow-x:auto}.bottom button{white-space:nowrap;border:1px solid #40556c;border-radius:9px;background:#24364a;color:#fff;padding:9px 12px;font-weight:600}.bottom button:active{background:#36516e}.hint{position:absolute;right:10px;bottom:10px;background:#172333d9;padding:8px 10px;border-radius:9px;color:#c4d2e0;font-size:11px}.loading{position:absolute;inset:0;display:grid;place-items:center;background:#101722;color:#dce7f2;font-size:15px}
+</style>
+</head>
+<body><div id="app">
+<header class="top"><div class="brand">MICROFRONT</div><div class="stats"><span id="date">День 1</span><span id="funds">Казна: 100</span></div></header>
+<main class="stage"><canvas id="map"></canvas><div class="panel"><h3 id="country">Выберите страну</h3><p id="details">Загрузка политической карты мира…</p><p id="territory">Территории: —</p></div><div class="hint">Перетаскивайте карту · Сведите/разведите пальцы для масштаба</div><div class="loading" id="loading">Загружаем реальные границы государств…</div></main>
+<footer class="bottom"><button id="next">Следующий день</button><button id="zoomIn">＋ Масштаб</button><button id="zoomOut">－ Масштаб</button><button id="reset">Вся карта</button></footer>
+</div>
+<script>
+(()=>{'use strict';
+const canvas=document.getElementById('map'),ctx=canvas.getContext('2d'),loading=document.getElementById('loading');
+let features=[],scale=1,ox=0,oy=0,selected=null,day=1,funds=100,drag=null,lastPinch=0;
+const colors=['#547da2','#8a6eaa','#4d947f','#b18a52','#9b626c','#688e9d'];
+function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);ctx.setTransform(d,0,0,d,0,0);draw()}
+function project(lon,lat){return [(lon+180)/360*canvas.clientWidth, (90-lat)/180*canvas.clientHeight]}
+function pathFeature(f){const g=f.geometry;if(!g)return;const polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];ctx.beginPath();for(const poly of polys)for(const ring of poly){ring.forEach((p,i)=>{const [x,y]=project(p[0],p[1]);const X=(x-canvas.clientWidth/2)*scale+canvas.clientWidth/2+ox,Y=(y-canvas.clientHeight/2)*scale+canvas.clientHeight/2+oy;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.closePath()}}
+function draw(){const w=canvas.clientWidth,h=canvas.clientHeight;ctx.clearRect(0,0,w,h);ctx.fillStyle='#0d1722';ctx.fillRect(0,0,w,h);if(!features.length)return;
+for(let i=0;i<features.length;i++){const f=features[i];pathFeature(f);ctx.fillStyle=f===selected?'#e1a94f':colors[i%colors.length];ctx.globalAlpha=f===selected?1:.86;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='#182a3a';ctx.lineWidth=.55;ctx.stroke()}
+if(selected){pathFeature(selected);ctx.strokeStyle='#ffe2a3';ctx.lineWidth=2;ctx.stroke()}}
+function nameOf(f){const p=f.properties||{};return p.ADMIN||p.name||p.NAME||'Неизвестная страна'}
+function selectAt(x,y){for(let i=features.length-1;i>=0;i--){const f=features[i];pathFeature(f);if(ctx.isPointInPath(x,y)){selected=f;document.getElementById('country').textContent=nameOf(f);document.getElementById('details').textContent='Государство выбрано. Экономика и дипломатия будут добавлены в следующих обновлениях.';document.getElementById('territory').textContent='Территории: '+(f.geometry.type==='MultiPolygon'?f.geometry.coordinates.length:1);draw();return}}}
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,ox,oy,moved:false}});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;ox=drag.ox+dx;oy=drag.oy+dy;draw()});
+canvas.addEventListener('pointerup',e=>{if(drag&&!drag.moved){const r=canvas.getBoundingClientRect();selectAt(e.clientX-r.left,e.clientY-r.top)}drag=null});
+canvas.addEventListener('wheel',e=>{e.preventDefault();scale=Math.max(.7,Math.min(8,scale*(e.deltaY<0?1.12:.89)));draw()},{passive:false});
+document.getElementById('zoomIn').onclick=()=>{scale=Math.min(8,scale*1.25);draw()};document.getElementById('zoomOut').onclick=()=>{scale=Math.max(.7,scale/1.25);draw()};document.getElementById('reset').onclick=()=>{scale=1;ox=oy=0;draw()};
+document.getElementById('next').onclick=()=>{day++;funds+=10;document.getElementById('date').textContent='День '+day;document.getElementById('funds').textContent='Казна: '+funds};
+async function init(){try{const response=await fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson');if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();features=data.features||[];loading.remove();resize()}catch(err){loading.textContent='Не удалось загрузить карту. Проверьте подключение к интернету и обновите страницу.';console.error(err)}}
+window.addEventListener('resize',resize);init();
+})();
+</script></body></html>
